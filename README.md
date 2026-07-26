@@ -27,9 +27,9 @@ originals.
 
 ## Prerequisites
 
-| Tool  | Required for                | Install                                   |
-| ----- | --------------------------- | ----------------------------------------- |
-| [fzf] | Interactive mode only       | https://github.com/junegunn/fzf           |
+| Tool  | Required for          | Install                         |
+| ----- | --------------------- | ------------------------------- |
+| [fzf] | Interactive mode only | https://github.com/junegunn/fzf |
 
 Verify it is on your PATH (only needed for interactive mode):
 
@@ -46,6 +46,12 @@ fzf --version   # e.g. 0.57.x
 
 ```sh
 npm install -g virtual-project
+```
+
+### Bun
+
+```sh
+bun add -g virtual-project
 ```
 
 Then verify:
@@ -79,7 +85,7 @@ Releases are published to npm automatically via GitHub Actions using
 no npm tokens are stored in the repo.
 
 1. Bump `version` in `package.json` and commit.
-2. Tag the commit: `git tag v0.X.Y && git push --tags`.
+2. Push to `main`.
 3. The `Publish` workflow runs, builds, and publishes to npm with provenance.
 
 ## Usage
@@ -94,13 +100,13 @@ Opens an `fzf` directory **browser** rooted at the **current working
 directory**. Only immediate subdirectories of the current "browsing"
 directory are shown (no recursion); the browsing directory starts at the cwd.
 
-| Key            | Action                                            |
-| -------------- | ------------------------------------------------- |
-| <kbd>Tab</kbd> | Descend into the highlighted directory            |
-| <kbd>Shift</kbd>+<kbd>Tab</kbd> | Go up one directory                 |
-| <kbd>Return</kbd> | Toggle highlighted dir in selection            |
-| <kbd>Esc</kbd> | Finish browsing, then name the project           |
-| <kbd>Ctrl</kbd>+<kbd>C</kbd> | Cancel                                    |
+| Key                             | Action                                 |
+| ------------------------------- | -------------------------------------- |
+| <kbd>Tab</kbd>                  | Descend into the highlighted directory |
+| <kbd>Shift</kbd>+<kbd>Tab</kbd> | Go up one directory                    |
+| <kbd>Return</kbd>               | Toggle highlighted dir in selection    |
+| <kbd>Esc</kbd>                  | Finish browsing, then name the project |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd>    | Cancel                                 |
 
 The current browsing path, the number of marked directories, and the keyboard
 shortcuts are shown in an on-screen status bar. After <kbd>Esc</kbd> you are
