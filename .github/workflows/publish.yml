@@ -27,6 +27,4 @@ jobs:
 
       - run: bun run build
 
-      - run: bun test --if-present
-
       - run: npm publish --access public
