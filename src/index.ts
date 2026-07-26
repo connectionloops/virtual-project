@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { createVirtualProject, summarize } from "./create.ts";
-import { fzfAvailable, selectDirectoriesInteractive, promptName } from "./select.ts";
+import { selectDirectoriesInteractive, promptName } from "./select.ts";
 
 const VERSION = "0.1.0";
 
@@ -11,7 +11,7 @@ Create a virtual project directory composed of symlinks to real directories.
 The virtual project is created in the current working directory.
 
 USAGE
-  vp                              Interactive mode (fzf directory browser)
+  vp                              Interactive directory browser
   vp -n <name> <path>...          Non-interactive mode
   vp -h | --help                  Show this help
   vp -v | --version               Show version
@@ -30,9 +30,12 @@ ARGUMENTS
 
 EXAMPLES
   vp
-      Opens an fzf directory *browser* rooted at the current working directory.
+      Opens a directory browser rooted at the current working directory.
       Only immediate subdirectories of the current browsing directory are
       shown (no recursion). Navigate with:
+        UP/DOWN     move the highlight
+        TYPE        filter directories in the current view
+        BACKSPACE   remove a character from the filter
         TAB         descend into the highlighted directory
         SHIFT-TAB   go up one directory
         RETURN      toggle the highlighted directory in the selection
@@ -48,7 +51,7 @@ EXAMPLES
 NOTES
   - Symlinks use absolute targets, so the virtual project is safe to move.
   - Deleting the virtual project (rm -rf <name>) never deletes the originals.
-  - Requires: fzf (only needed for interactive mode).
+  - Interactive mode has no external runtime dependencies.
 `;
 
 function fail(msg: string, code = 1): never {
@@ -112,12 +115,6 @@ async function main() {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     process.stderr.write(HELP);
     fail("Interactive mode requires a TTY. Use: vp -n <name> <path>...");
-  }
-
-  if (!fzfAvailable()) {
-    fail(
-      "fzf was not found on PATH. Install it (https://github.com/junegunn/fzf) or use: vp -n <name> <path>...",
-    );
   }
 
   const selected = await selectDirectoriesInteractive(cwd);

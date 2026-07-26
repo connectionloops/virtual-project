@@ -1,184 +1,120 @@
 # Virtual Project (`vp`)
 
-`vp` lets you create a **virtual project** — a single folder that groups real
-directories from anywhere on your filesystem via symlinks — extremely quickly.
+Create a focused workspace from directories scattered across your filesystem.
+`vp` links them into one disposable folder without moving or copying anything.
 
 ## Why
 
-When using AI coding agents (OpenCode, Codex, Claude Code, etc.), you typically
-launch them from a single project directory. If a task spans multiple projects,
-you're left with two awkward options:
+Cross-repository work is awkward when your coding agent expects a single
+working directory. Opening a broad parent folder exposes unrelated code, which
+can send the agent exploring in the wrong direction and waste both time and
+tokens. Copying or moving projects can disrupt your layout and configuration;
+it also doesn't scale when the same repository needs to appear in multiple
+groups.
 
-- **Start the agent from a parent directory.** This bloats the context and can
-  make the agent explore unrelated code, hurting focus and cost.
-- **Create a temp directory and move/copy projects into it.** This disrupts your
-  existing layout, breaks git/configs, and requires cleanup.
-
-`vp` gives you a third option: a throwaway virtual folder of symlinks that
-presents a unified view of the projects you care about right now — **without
-moving anything**.
+What you really want is one workspace containing only the projects relevant to
+the task.
 
 ## How `vp` helps
 
-`vp` creates a virtual project directory by placing symlinks to your selected
-directories inside a new folder. Symlinks use **absolute targets**, so the
-virtual project is safe to move or rename. Deleting it never touches the
-originals.
+`vp` creates that workspace as a directory of absolute symlinks. Your tools get
+one focused root while every repository, Git history, and local configuration
+stays exactly where it is.
 
-## Prerequisites
-
-| Tool  | Required for          | Install                         |
-| ----- | --------------------- | ------------------------------- |
-| [fzf] | Interactive mode only | https://github.com/junegunn/fzf |
-
-Verify it is on your PATH (only needed for interactive mode):
-
-```sh
-fzf --version   # e.g. 0.57.x
+```text
+cross-service-fix/
+├── api    -> /Users/you/projects/api
+├── web    -> /Users/you/projects/web
+└── shared -> /Users/you/libraries/shared
 ```
 
-> Non-interactive mode (`-n`) works without `fzf`.
-> [Bun] is only required to build from source.
+The workspace can be moved, renamed, or deleted without affecting the source
+directories.
 
-## Installation
-
-### npm
+## Install
 
 ```sh
-npm install -g virtual-project
+npm install -g @connectionloops/virtual-project
+
+# or
+bun add -g @connectionloops/virtual-project
 ```
 
-### Bun
+`vp` has no external runtime dependencies.
 
-```sh
-bun add -g virtual-project
-```
-
-Then verify:
-
-```sh
-vp --version
-```
-
-### From source (Bun)
-
-```sh
-git clone https://github.com/connectionloops/virtual-project
-cd virtual-project
-bun install        # no runtime dependencies; installs dev tooling only
-bun run build      # bundles dist/index.js (runs on stock Node)
-bun link           # registers the `vp` command on your PATH
-```
-
-After `bun link`, verify:
-
-```sh
-vp --version
-```
-
-To upgrade later, `git pull` in the clone and re-run `bun run build && bun link`.
-
-## Releasing
-
-Releases are published to npm automatically via GitHub Actions using
-[npm trusted publishing](https://docs.npmjs.com/trusted-publishers) (OIDC) —
-no npm tokens are stored in the repo.
-
-1. Bump `version` in `package.json` and commit.
-2. Push to `main`.
-3. The `Publish` workflow runs, builds, and publishes to npm with provenance.
-
-## Usage
-
-### Interactive
-
-```sh
-vp
-```
-
-Opens an `fzf` directory **browser** rooted at the **current working
-directory**. Only immediate subdirectories of the current "browsing"
-directory are shown (no recursion); the browsing directory starts at the cwd.
-
-| Key                             | Action                                 |
-| ------------------------------- | -------------------------------------- |
-| <kbd>Tab</kbd>                  | Descend into the highlighted directory |
-| <kbd>Shift</kbd>+<kbd>Tab</kbd> | Go up one directory                    |
-| <kbd>Return</kbd>               | Toggle highlighted dir in selection    |
-| <kbd>Esc</kbd>                  | Finish browsing, then name the project |
-| <kbd>Ctrl</kbd>+<kbd>C</kbd>    | Cancel                                 |
-
-The current browsing path, the number of marked directories, and the keyboard
-shortcuts are shown in an on-screen status bar. After <kbd>Esc</kbd> you are
-prompted for a name: if you give one, the virtual project is created; if you
-leave it blank, nothing is created.
+## Use
 
 ### Non-interactive
 
+Pass a name and one or more directories:
+
 ```sh
-vp -n "virtual-project-1" {path1} {path2} {path3}...
+vp -n "monorepoX" ./backend ./frontend ../shared
 ```
 
-Creates a `virtual-project-1/` folder containing `path1`, `path2`, `path3` as
-symlinks. Paths may be relative to the current working directory.
+Paths may be absolute or relative to the current directory.
 
-### Examples
+```text
+vp                              # interactive browser
+vp -n <name> <path>...          # create directly
+vp -h, --help                   # help
+vp -v, --version                # version
+```
+
+### Interactive
+
+Run `vp` from the directory where you want to create the workspace:
 
 ```sh
-# Interactive: pick directories with fzf, then name the project
 vp
-
-# Group three services into one virtual workspace
-vp -n "monorepo" ./backend ./frontend ../shared
-
-# Link a sibling repo in for a cross-cutting task
-vp -n "refactor" ./app ~/projects/utils
 ```
 
-### Deleting a virtual project
+The built-in browser lets you navigate, filter, and mark directories:
 
-Treat it like any other folder:
+| Key                             | Action                      |
+| ------------------------------- | --------------------------- |
+| <kbd>Up</kbd>/<kbd>Down</kbd>   | Move the selection          |
+| Type / <kbd>Backspace</kbd>     | Filter the current view     |
+| <kbd>Tab</kbd>                  | Enter a directory           |
+| <kbd>Shift</kbd>+<kbd>Tab</kbd> | Go to the parent directory  |
+| <kbd>Return</kbd>               | Mark or unmark              |
+| <kbd>Esc</kbd>                  | Finish and name the project |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd>    | Cancel                      |
 
-```sh
-rm -rf virtual-project-1
-```
-
-Deleting the virtual project removes only the symlinks — **the original
-directories are untouched**.
-
-## CLI reference
-
-```
-vp (Virtual Project) v0.1.0
-
-USAGE
-  vp                              Interactive mode (fzf directory browser)
-  vp -n <name> <path>...          Non-interactive mode
-  vp -h | --help                  Show this help
-  vp -v | --version               Show version
-
-OPTIONS
-  -n, --name <name>               Name of the virtual project folder.
-  -h, --help                      Print this help and exit.
-  -v, --version                   Print version and exit.
-
-ARGUMENTS
-  paths                           Directories to symlink into the project.
-                                  May be relative. Only used with -n/--name.
-```
-
-Run `vp --help` anywhere to see the same reference.
+The browser shows the current path and selected projects. Hidden directories
+and common dependency/build directories are omitted.
 
 ## How it works
 
-1. Each provided/selected directory is resolved to an **absolute path** and
-   validated (must exist and be a directory).
-2. A new folder named after your project is created in the **current working
-   directory** (an error is raised if it already exists).
-3. A symlink is created inside it for each target, named after the target's
-   basename. If two targets share a basename, the second gets a `-2`, `-3`, …
-   suffix.
-4. The originals are never modified, moved, or deleted.
+`vp` validates each directory, creates the named workspace in the current
+directory, and adds one symlink per selection. Duplicate directory names
+receive a numeric suffix such as `shared-2`.
+
+To remove a workspace:
+
+```sh
+rm -rf monorepo
+```
+
+Only the workspace and its symlinks are removed. The linked directories remain
+untouched.
+
+## Develop
+
+[Bun](https://bun.sh/) is required only when building from source.
+
+```sh
+git clone https://github.com/connectionloops/virtual-project.git
+cd virtual-project
+bun install
+bun run build
+bun link
+```
+
+The build produces a standalone Node.js CLI in `dist/index.js`.
+
+Releases are published through GitHub Actions with npm trusted publishing:
+bump the version in `package.json`, commit, and push to `main`.
 
 ## License
 

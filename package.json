@@ -1,6 +1,6 @@
 {
   "name": "@connectionloops/virtual-project",
-  "version": "0.1.1",
+  "version": "0.2.1",
   "description": "Create virtual project directories composed of symlinks to real directories.",
   "type": "module",
   "repository": {
@@ -31,7 +31,7 @@
   "keywords": [
     "virtual-project",
     "symlink",
-    "fzf",
+    "directory-browser",
     "bun",
     "cli"
   ],

@@ -1,96 +1,60 @@
-import { spawn, spawnSync } from "node:child_process";
-import { closeSync, openSync, writeFileSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readdirSync, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { emitKeypressEvents } from "node:readline";
 
-/**
- * Check whether fzf is available on PATH.
- */
-export function fzfAvailable(): boolean {
-  const result = spawnSync("command", ["-v", "fzf"], { shell: true });
-  return result.status === 0;
+const SKIPPED_DIRECTORIES = new Set([
+  "node_modules",
+  "venv",
+  "dist",
+  "build",
+  "target",
+]);
+
+interface Key {
+  name?: string;
+  ctrl?: boolean;
+  shift?: boolean;
+}
+
+function directoriesAt(path: string): string[] {
+  try {
+    return readdirSync(path)
+      .filter((name) => {
+        if (name.startsWith(".") || SKIPPED_DIRECTORIES.has(name)) return false;
+        try {
+          return statSync(join(path, name)).isDirectory();
+        } catch {
+          return false;
+        }
+      })
+      .sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+}
+
+function printable(value: string): string {
+  return value.replace(/[\x00-\x1f\x7f]/g, "\ufffd");
+}
+
+function truncate(value: string, width: number): string {
+  if (width <= 1) return value.slice(0, Math.max(0, width));
+  return value.length > width ? value.slice(0, width - 1) + "\u2026" : value;
 }
 
 /**
- * The helper shell script that powers the browser. It has four subcommands:
- *   list <browsingFile> <marksFile>
- *       Prints a status line (current dir + marked count) followed by one
- *       line per immediate subdirectory, formatted as "<marker>\t<name>".
- *       Hidden dirs and common noisy dirs (node_modules, venv, dist, build,
- *       target) are skipped.
- *   descend <browsingFile> <name>
- *       Sets the browsing dir to <browsingDir>/<name> (if it is a directory).
- *   up <browsingFile>
- *       Sets the browsing dir to its parent.
- *   toggle <browsingFile> <marksFile> <name>
- *       Toggles <browsingDir>/<name> in the marks file.
- */
-const HELPER_SCRIPT = `#!/bin/sh
-set -eu
-sub="$1"
-BF="$2"
-case "$sub" in
-  list)
-    MF="$3"
-    b=$(cat "$BF")
-    count=$(cat "$MF" 2>/dev/null | wc -l)
-    count=$(printf '%s' "$count" | tr -d ' \\t')
-    printf 'Browsing: %s  |  Marked: %s\\n' "$b" "$count"
-    for d in "$b"/*/ ; do
-      [ -d "$d" ] || continue
-      name=$(basename "$d")
-      case "$name" in
-        node_modules|venv|dist|build|target) continue ;;
-      esac
-      abs="$b/$name"
-      if grep -qxFe "$abs" "$MF" 2>/dev/null; then m="\u25CF"; else m="\u25CB"; fi
-      printf '%s\\t%s\\n' "$m" "$name"
-    done
-    ;;
-  descend)
-    name="$3"
-    b=$(cat "$BF")
-    new="$b/$name"
-    [ -d "$new" ] && printf '%s\\n' "$new" > "$BF"
-    ;;
-  up)
-    b=$(cat "$BF")
-    parent=$(dirname "$b")
-    printf '%s\\n' "$parent" > "$BF"
-    ;;
-  toggle)
-    MF="$3"; name="$4"
-    b=$(cat "$BF")
-    abs="$b/$name"
-    if grep -qxFe "$abs" "$MF" 2>/dev/null; then
-      grep -vxFe "$abs" "$MF" > "$MF.tmp" && mv "$MF.tmp" "$MF"
-    else
-      printf '%s\\n' "$abs" >> "$MF"
-    fi
-    ;;
-esac
-`;
-
-/** Single-quote a string for safe embedding in a shell command. */
-function sq(s: string): string {
-  return "'" + s.replace(/'/g, "'\\''") + "'";
-}
-
-/**
- * Open an fzf directory *browser* rooted at `root`.
+ * Open a dependency-free directory browser rooted at `root`.
  *
  * Navigation:
+ *   Up/Down    move the highlight
  *   TAB        descend into the highlighted directory
  *   Shift-TAB  go up one directory
- *   Ctrl-Space toggle the highlighted directory in the selection
- *   ENTER      confirm — create the project from all marked directories
- *   ESC        cancel
+ *   RETURN     toggle the highlighted directory in the selection
+ *   ESC        confirm the marked directories
+ *   CTRL-C     cancel
  *
- * Only immediate subdirectories of the current "browsing" directory are shown
- * (no recursion). The browsing directory starts at `root` and is tracked in a
- * temp file so it survives fzf reloads. Marked directories are accumulated in
- * another temp file; on ENTER fzf `become`s `cat` on that file, emitting the
- * selected absolute paths on stdout.
+ * Typing filters the directories in the current view. Hidden directories and
+ * common noisy directories are omitted.
  *
  * Returns the selected absolute paths, or `null` if the user cancelled.
  * Requires a TTY.
@@ -98,89 +62,175 @@ function sq(s: string): string {
 export function selectDirectoriesInteractive(
   root: string,
 ): Promise<string[] | null> {
-  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+  const input = process.stdin;
+  const output = process.stdout;
+
+  if (!input.isTTY || !output.isTTY || !input.setRawMode) {
     return Promise.resolve(null);
   }
 
-  const tmp = mkdtempSync(join(tmpdir(), "vp-browse-"));
-  const scriptPath = join(tmp, "vp-browse.sh");
-  const browsingFile = join(tmp, "browsing");
-  const marksFile = join(tmp, "marks");
+  return new Promise((resolve) => {
+    let browsing = root;
+    let query = "";
+    let cursor = 0;
+    let offset = 0;
+    let finished = false;
+    const marked = new Set<string>();
+    const wasRaw = input.isRaw;
 
-  writeFileSync(scriptPath, HELPER_SCRIPT, { mode: 0o700 });
-  // Seed browsing dir with the root; start with an empty marks file.
-  writeFileSync(browsingFile, root + "\n");
-  closeSync(openSync(marksFile, "w"));
+    const visibleDirectories = () => {
+      const directories = directoriesAt(browsing);
+      if (!query) return directories;
+      const needle = query.toLocaleLowerCase();
+      return directories.filter((name) =>
+        name.toLocaleLowerCase().includes(needle),
+      );
+    };
 
-  const sB = sq(browsingFile);
-  const sM = sq(marksFile);
-  const sS = sq(scriptPath);
+    const render = () => {
+      const directories = visibleDirectories();
+      cursor = Math.max(0, Math.min(cursor, directories.length - 1));
 
-  const header =
-    "TAB descend  \u21E7TAB up  RETURN toggle mark  ESC done  CTRL-C cancel";
+      const rows = Math.max(8, output.rows || 24);
+      const columns = Math.max(20, output.columns || 80);
+      const listHeight = Math.max(1, rows - 7);
 
-  const args = [
-    "--height", "60%",
-    "--layout", "reverse",
-    "--border",
-    "--prompt", "browsing> ",
-    "--header", header,
-    "--header-lines", "1",
-    "--delimiter", "\t",
-    "--with-nth", "1,2",
-    "--tiebreak", "index",
-    "--preview", `cd "$(cat ${sB})" && ls -la {2} | head -40`,
-    "--preview-window", "right:50%:wrap",
-    "--bind", `tab:execute(${sS} descend ${sB} {2})+reload(${sS} list ${sB} ${sM})`,
-    "--bind", `btab:execute(${sS} up ${sB})+reload(${sS} list ${sB} ${sM})`,
-    "--bind", `enter:execute(${sS} toggle ${sB} ${sM} {2})+reload(${sS} list ${sB} ${sM})`,
-    "--bind", `esc:become(cat ${sM})`,
-  ];
+      if (cursor < offset) offset = cursor;
+      if (cursor >= offset + listHeight) offset = cursor - listHeight + 1;
+      offset = Math.max(
+        0,
+        Math.min(offset, Math.max(0, directories.length - listHeight)),
+      );
 
-  // Initial source: run the lister and pipe into fzf. Subsequent refreshes
-  // happen via the `reload(...)` actions above.
-  const lister = spawn(scriptPath, ["list", browsingFile, marksFile], {
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-  const fzf = spawn("fzf", args, { stdio: ["pipe", "pipe", "inherit"] });
+      const lines = [
+        truncate(`Browsing: ${printable(browsing)}`, columns),
+        truncate(`Marked: ${marked.size}`, columns),
+        truncate(
+          `Selected: ${
+            marked.size > 0
+              ? [...marked].map((path) => printable(basename(path))).join(", ")
+              : "(none)"
+          }`,
+          columns,
+        ),
+        truncate(`Filter: ${query || "(type to filter)"}`, columns),
+        truncate(
+          "\u2191/\u2193 move  TAB descend  \u21e7TAB up  RETURN mark  ESC done  CTRL-C cancel",
+          columns,
+        ),
+        "",
+      ];
 
-  lister.stdout.on("error", () => {});
-  fzf.stdin.on("error", () => {});
-  lister.stdout.pipe(fzf.stdin);
-  lister.on("error", () => {});
-
-  const chunks: Buffer[] = [];
-  fzf.stdout?.on("data", (c: Buffer) => chunks.push(c));
-
-  return new Promise((done) => {
-    fzf.on("close", (code) => {
-      const out = Buffer.concat(chunks).toString("utf8");
-      // Clean up temp dir.
-      try {
-        spawnSync("rm", ["-rf", tmp], { stdio: "ignore" });
-      } catch {
-        /* ignore */
+      const page = directories.slice(offset, offset + listHeight);
+      for (let index = 0; index < page.length; index++) {
+        const absoluteIndex = offset + index;
+        const name = page[index]!;
+        const selected = absoluteIndex === cursor ? ">" : " ";
+        const marker = marked.has(join(browsing, name)) ? "\u25cf" : "\u25cb";
+        lines.push(
+          truncate(`${selected} ${marker} ${printable(name)}/`, columns),
+        );
       }
-      // code 0 => ESC (become cat marksFile) — return marks (possibly []).
-      // non-zero => CTRL-C / abort — return null.
-      if (code === 0) {
-        const selected = out
-          .split("\n")
-          .map((l) => l.trim())
-          .filter(Boolean);
-        done(selected);
-      } else {
-        done(null);
+
+      if (directories.length === 0) {
+        lines.push(query ? "  No matching directories" : "  No directories");
       }
-    });
-    fzf.on("error", () => {
-      try {
-        spawnSync("rm", ["-rf", tmp], { stdio: "ignore" });
-      } catch {
-        /* ignore */
+
+      output.write("\x1b[H\x1b[2J" + lines.join("\n"));
+    };
+
+    const complete = (result: string[] | null) => {
+      if (finished) return;
+      finished = true;
+      input.removeListener("keypress", onKeypress);
+      process.removeListener("SIGWINCH", render);
+      input.setRawMode(wasRaw);
+      input.pause();
+      output.write("\x1b[?25h\x1b[?1049l");
+      resolve(result);
+    };
+
+    const changeDirectory = (next: string) => {
+      browsing = next;
+      query = "";
+      cursor = 0;
+      offset = 0;
+      render();
+    };
+
+    const onKeypress = (text: string, key: Key) => {
+      const directories = visibleDirectories();
+
+      if (key.ctrl && key.name === "c") {
+        complete(null);
+        return;
       }
-      done(null);
-    });
+
+      switch (key.name) {
+        case "escape":
+          complete([...marked]);
+          return;
+        case "up":
+          cursor = Math.max(0, cursor - 1);
+          break;
+        case "down":
+          cursor = Math.min(Math.max(0, directories.length - 1), cursor + 1);
+          break;
+        case "pageup":
+          cursor = Math.max(0, cursor - Math.max(1, (output.rows || 24) - 7));
+          break;
+        case "pagedown":
+          cursor = Math.min(
+            Math.max(0, directories.length - 1),
+            cursor + Math.max(1, (output.rows || 24) - 7),
+          );
+          break;
+        case "tab":
+          if (key.shift) {
+            changeDirectory(dirname(browsing));
+          } else if (directories[cursor]) {
+            changeDirectory(join(browsing, directories[cursor]));
+          }
+          return;
+        case "return":
+        case "enter": {
+          const name = directories[cursor];
+          if (name) {
+            const selected = join(browsing, name);
+            if (marked.has(selected)) marked.delete(selected);
+            else marked.add(selected);
+          }
+          break;
+        }
+        case "backspace":
+          query = query.slice(0, -1);
+          cursor = 0;
+          offset = 0;
+          break;
+        default:
+          if (key.ctrl && key.name === "u") {
+            query = "";
+            cursor = 0;
+            offset = 0;
+          } else if (!key.ctrl && text && /^[^\x00-\x1f\x7f]$/.test(text)) {
+            query += text;
+            cursor = 0;
+            offset = 0;
+          } else {
+            return;
+          }
+      }
+
+      render();
+    };
+
+    emitKeypressEvents(input);
+    input.on("keypress", onKeypress);
+    process.on("SIGWINCH", render);
+    input.setRawMode(true);
+    input.resume();
+    output.write("\x1b[?1049h\x1b[?25l");
+    render();
   });
 }
 
