@@ -93,7 +93,7 @@ receive a numeric suffix such as `shared-2`.
 To remove a workspace:
 
 ```sh
-rm -rf monorepo
+rm -rf monorepoX
 ```
 
 Only the workspace and its symlinks are removed. The linked directories remain
