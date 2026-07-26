@@ -1,15 +1,32 @@
 {
   "name": "virtual-project",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Create virtual project directories composed of symlinks to real directories.",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/connectionloops/virtual-project.git"
+  },
+  "homepage": "https://github.com/connectionloops/virtual-project",
+  "bugs": {
+    "url": "https://github.com/connectionloops/virtual-project/issues"
+  },
   "bin": {
-    "vp": "./src/index.ts"
+    "vp": "./dist/index.js"
   },
   "scripts": {
     "dev": "bun run src/index.ts",
     "start": "bun run src/index.ts",
-    "link": "bun link"
+    "link": "bun link",
+    "build": "bun build src/index.ts --outfile=dist/index.js --target=node",
+    "prepublishOnly": "bun run build"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "keywords": [
     "virtual-project",

@@ -29,25 +29,39 @@ originals.
 
 | Tool  | Required for                | Install                                   |
 | ----- | --------------------------- | ----------------------------------------- |
-| [Bun] | Running `vp`                | https://bun.sh                            |
 | [fzf] | Interactive mode only       | https://github.com/junegunn/fzf           |
 
-Verify both are on your PATH:
+Verify it is on your PATH (only needed for interactive mode):
 
 ```sh
-bun --version   # e.g. 1.3.x
 fzf --version   # e.g. 0.57.x
 ```
 
 > Non-interactive mode (`-n`) works without `fzf`.
+> [Bun] is only required to build from source.
 
 ## Installation
 
+### npm
+
 ```sh
-git clone <virtual-project-github-url>
+npm install -g virtual-project
+```
+
+Then verify:
+
+```sh
+vp --version
+```
+
+### From source (Bun)
+
+```sh
+git clone https://github.com/connectionloops/virtual-project
 cd virtual-project
 bun install        # no runtime dependencies; installs dev tooling only
-bun link           # registers the `vp` command on your PATH (~/.bun/bin/vp)
+bun run build      # bundles dist/index.js (runs on stock Node)
+bun link           # registers the `vp` command on your PATH
 ```
 
 After `bun link`, verify:
@@ -56,7 +70,17 @@ After `bun link`, verify:
 vp --version
 ```
 
-To upgrade later, `git pull` in the clone and re-run `bun link` if needed.
+To upgrade later, `git pull` in the clone and re-run `bun run build && bun link`.
+
+## Releasing
+
+Releases are published to npm automatically via GitHub Actions using
+[npm trusted publishing](https://docs.npmjs.com/trusted-publishers) (OIDC) —
+no npm tokens are stored in the repo.
+
+1. Bump `version` in `package.json` and commit.
+2. Tag the commit: `git tag v0.X.Y && git push --tags`.
+3. The `Publish` workflow runs, builds, and publishes to npm with provenance.
 
 ## Usage
 

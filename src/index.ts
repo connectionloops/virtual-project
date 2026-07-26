@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { createVirtualProject, summarize } from "./create.ts";
 import { fzfAvailable, selectDirectoriesInteractive, promptName } from "./select.ts";
@@ -48,7 +48,7 @@ EXAMPLES
 NOTES
   - Symlinks use absolute targets, so the virtual project is safe to move.
   - Deleting the virtual project (rm -rf <name>) never deletes the originals.
-  - Requires: bun, fzf (fzf only needed for interactive mode).
+  - Requires: fzf (only needed for interactive mode).
 `;
 
 function fail(msg: string, code = 1): never {
@@ -60,7 +60,7 @@ async function main() {
   let parsed;
   try {
     parsed = parseArgs({
-      args: Bun.argv.slice(2),
+      args: process.argv.slice(2),
       options: {
         name: { type: "string", short: "n" },
         help: { type: "boolean", short: "h" },
