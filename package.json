@@ -1,6 +1,6 @@
 {
   "name": "@connectionloops/virtual-project",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Create and edit virtual project directories composed of symlinks to real directories.",
   "type": "module",
   "repository": {
