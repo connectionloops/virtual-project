@@ -56,11 +56,16 @@ function truncate(value: string, width: number): string {
  * Typing filters the directories in the current view. Hidden directories and
  * common noisy directories are omitted.
  *
+ * `options.initialMarked` (absolute target paths) pre-seeds the selection so
+ * callers can show an existing project's links as already marked, which is
+ * what `vp edit` uses: toggling a mark off means "remove this link".
+ *
  * Returns the selected absolute paths, or `null` if the user cancelled.
  * Requires a TTY.
  */
 export function selectDirectoriesInteractive(
   root: string,
+  options: { initialMarked?: string[] } = {},
 ): Promise<string[] | null> {
   const input = process.stdin;
   const output = process.stdout;
@@ -75,7 +80,7 @@ export function selectDirectoriesInteractive(
     let cursor = 0;
     let offset = 0;
     let finished = false;
-    const marked = new Set<string>();
+    const marked = new Set<string>(options.initialMarked ?? []);
     const wasRaw = input.isRaw;
 
     const visibleDirectories = () => {

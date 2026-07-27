@@ -12,6 +12,21 @@ export interface CreateResult {
   links: { link: string; target: string }[];
 }
 
+/**
+ * Pick a basename-derived link name not already present in `usedNames`.
+ * Collisions are suffixed `-2`, `-3`, ... The chosen name is added to
+ * `usedNames` so subsequent calls keep deduping.
+ */
+export function uniqueLinkName(target: string, usedNames: Set<string>): string {
+  const base = basename(target) || "link";
+  if (!usedNames.has(base)) {
+    return base;
+  }
+  let i = 2;
+  while (usedNames.has(`${base}-${i}`)) i++;
+  return `${base}-${i}`;
+}
+
 export function createVirtualProject(opts: CreateOptions): CreateResult {
   const { name, paths, cwd } = opts;
 
@@ -46,12 +61,7 @@ export function createVirtualProject(opts: CreateOptions): CreateResult {
   const links: { link: string; target: string }[] = [];
 
   for (const target of resolvedPaths) {
-    let linkName = basename(target) || "link";
-    if (usedNames.has(linkName)) {
-      let i = 2;
-      while (usedNames.has(`${basename(target)}-${i}`)) i++;
-      linkName = `${basename(target)}-${i}`;
-    }
+    const linkName = uniqueLinkName(target, usedNames);
     usedNames.add(linkName);
 
     const linkPath = join(root, linkName);
